@@ -26,8 +26,17 @@ final class SettingsWindowController {
         let view = SettingsView(settings: widgets.settings, calendar: widgets.calendar, loginItem: loginItem)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Dynamic Isle Settings"
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.toolbarStyle = .unifiedCompact
+        window.setContentSize(NSSize(width: 760, height: 560))
+        window.contentMinSize = NSSize(width: 720, height: 520)
         window.isReleasedWhenClosed = false
+        // Debugging aid for screenshots: `-debugSettingsAppearance dark` (or light) overrides the system look.
+        if let name = UserDefaults.standard.string(forKey: "debugSettingsAppearance") {
+            window.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+        }
         window.center()
         return window
     }

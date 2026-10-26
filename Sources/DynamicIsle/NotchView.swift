@@ -4,6 +4,7 @@ struct NotchView: View {
     @ObservedObject var model: NotchViewModel
     @ObservedObject var settings: SettingsStore
     let widgets: IslandModels
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var topRadius: CGFloat {
         model.isExpanded ? 14 : 6
@@ -17,7 +18,8 @@ struct NotchView: View {
     var body: some View {
         let size = model.currentSize
         let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
-        let animations = settings.animationStyle
+        // Reduce Motion swaps every spring for a short fade-like ease.
+        let animations = reduceMotion ? IslandAnimations.reduced : IslandAnimations(settings.animationStyle)
 
         ZStack(alignment: .top) {
             if model.isExpanded {
@@ -83,6 +85,27 @@ struct NotchView: View {
                 .shadow(color: accent.opacity(model.isExpanded ? 0.6 : 0.35), radius: model.isExpanded ? 10 : 5)
         }
     }
+}
+
+/// The springs in use, from the Animation setting or a gentle ease under Reduce Motion.
+private struct IslandAnimations {
+    let open: Animation
+    let close: Animation
+    let peek: Animation
+
+    init(_ style: AnimationStyle) {
+        open = style.open
+        close = style.close
+        peek = style.peek
+    }
+
+    private init(all animation: Animation) {
+        open = animation
+        close = animation
+        peek = animation
+    }
+
+    static let reduced = IslandAnimations(all: .easeInOut(duration: 0.2))
 }
 
 /// What the collapsed island shows beside the notch. Priority, highest first:

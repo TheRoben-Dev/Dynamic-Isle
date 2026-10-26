@@ -1,36 +1,70 @@
 # Dynamic Isle
 
-A customizable Dynamic Island for the macOS notch. Requires macOS 14+.
+A friendly, customizable Dynamic Island for the Mac notch. Hover the notch and it opens into a small
+dashboard; while something is happening (music playing, a timer running, the charger connecting) it shows
+a live activity beside the notch. On Macs without a notch it appears as a pill at the top of the screen.
+
+Requires **macOS 14 Sonoma or later**. Built with Swift, SwiftUI and AppKit as a Swift package, with no Xcode project.
+
+## Features
+
+- **Now Playing**: artwork, title, artist, progress with seeking, and playback controls for whatever is
+  playing, from any app. In the collapsed island the artwork and an equalizer tinted with the artwork's colours sit beside
+  the notch.
+- **Shelf**: drag files onto the notch to park them, then drag them out to Finder or any app later. The shelf
+  survives relaunches.
+- **Battery**: the charge level in the header, plus alerts for charger connected or disconnected, low battery (20% and 10%)
+  and fully charged.
+- **Calendar**: today's next events with Join buttons for Zoom, Google Meet and Teams links, and a
+  heads-up a few minutes before each one starts.
+- **Timer**: quick presets and a custom duration. The countdown lives beside the notch and plays a sound when done, and
+  a running timer survives relaunches.
+- **Settings**: turn widgets on or off and reorder their pages, pick the display, size, corner radius,
+  accent colour, outline and animation style, and tune hover delays, open on click, haptics and full-screen hiding.
 
 ## Build and run
 
 ```sh
-scripts/bundle.sh          # debug build -> build/DynamicIsle.app
+scripts/build-mediaremote-adapter.sh   # once: builds the Now Playing helper (needs Xcode command line tools)
+scripts/bundle.sh                       # debug build -> build/DynamicIsle.app
 open build/DynamicIsle.app
 ```
 
-Use `scripts/bundle.sh release` for an optimized build. Quit from the menu bar icon.
+Use `scripts/bundle.sh release` for an optimized build. Open Settings from the menu bar icon, with ⌘, or with the gear
+in the expanded island, and quit from the menu bar icon.
 
-## Status
+Since macOS 15.4 only entitled processes may read system-wide Now Playing information, so Now Playing goes through the
+vendored [mediaremote-adapter](Vendor/mediaremote-adapter), which runs inside `/usr/bin/perl`. `bundle.sh` copies the
+adapter into the app when it has been built. Without it, Now Playing falls back to AppleScript, which covers Music and
+Spotify only.
 
-- [x] Step 1: notch shell (panel over the notch, hover to expand, pill fallback on non-notched displays)
-- [x] Step 2: core widgets
-  - [x] Now Playing (MediaRemote via the vendored [mediaremote-adapter](Vendor/mediaremote-adapter), AppleScript fallback)
-  - [x] File shelf (drop files on the notch, drag them back out; persists across launches)
-  - [x] Battery (header indicator, charging and low battery alerts in the collapsed island)
-  - [x] Calendar (today's next events, Join links, alerts 5 minutes before) and timers (presets, survives relaunch)
+### Permissions
 
-The expanded island has pages, picked from the header: Now Playing and Shelf, Calendar, and Timer.
-In the collapsed island, transient alerts win over a running timer, which wins over Now Playing
-unless music is playing and more than a minute is left on the timer.
+- **Calendars**: asked the first time you open the Calendar page.
+- **Automation** (Music or Spotify): only if the AppleScript fallback is in use.
+- **Launch at login** needs the app in /Applications. A copy running from `build/` can't be registered.
 
-The MediaRemote adapter is built separately: run `scripts/build-mediaremote-adapter.sh` once, then `scripts/bundle.sh`
-copies it into the app. Without it, Now Playing falls back to AppleScript (Music and Spotify only).
+### Debugging flags
 
-Debugging: `open build/DynamicIsle.app --args -debugStartExpanded YES` opens the island on launch (it collapses on the next mouse move),
-`-debugBatteryAlert pluggedIn|unplugged|low20|low10|full|all` shows battery alerts,
-`-debugOpenSettings general|widgets|appearance|behavior|about` opens Settings,
-`-debugCalendarEvent YES` fakes events (one starting in 5 minutes) and `-debugTimer 10` starts a 10 second timer.
-- [x] Step 3: customization (Settings window from the menu bar icon, ⌘, or the gear in the island:
-      widget toggles and page order, per-widget options, size, colors, animation style, hover behavior)
-- [ ] Step 4: polish and ship (launch at login, notarized DMG, Sparkle updates)
+Pass these after `open build/DynamicIsle.app --args`:
+
+| Flag | Effect |
+| --- | --- |
+| `-debugStartExpanded YES` | Opens the island on launch; it collapses on the next mouse move |
+| `-debugBatteryAlert pluggedIn\|unplugged\|low20\|low10\|full\|all` | Shows battery alerts |
+| `-debugCalendarEvent YES` | Fakes today's events, one starting in a few minutes |
+| `-debugTimer 10` | Starts a 10 second timer |
+| `-debugOpenSettings general\|widgets\|appearance\|behavior\|about` | Opens Settings on that pane |
+| `-debugSettingsAppearance light\|dark` | Forces the Settings window's appearance |
+
+## Roadmap
+
+- [x] Step 1: notch shell (panel over the notch, hover to expand, pill on non-notched displays)
+- [x] Step 2: core widgets (Now Playing, Shelf, Battery, Calendar, Timer)
+- [x] Step 3: customization (Settings window)
+- [ ] Step 4: polish and ship (signed and notarized DMG, updates)
+
+## Credits
+
+Now Playing uses [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg,
+vendored under `Vendor/mediaremote-adapter` under the BSD 3-Clause License (see its `LICENSE`).
