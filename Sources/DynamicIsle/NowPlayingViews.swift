@@ -166,15 +166,12 @@ struct NowPlayingWings: View {
     let height: CGFloat
 
     var body: some View {
-        HStack(spacing: 0) {
+        IslandWings(wingWidth: wingWidth, notchWidth: notchWidth, height: height) {
             ArtworkView(image: model.artwork, size: 20, cornerRadius: 5)
-                .frame(width: wingWidth)
-            Color.clear.frame(width: notchWidth)
+        } trailing: {
             EqualizerBars(isPlaying: model.isPlaying, color: model.accentColor)
                 .frame(width: 18, height: 14)
-                .frame(width: wingWidth)
         }
-        .frame(height: height)
     }
 }
 

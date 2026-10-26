@@ -4,6 +4,8 @@ struct NotchView: View {
     @ObservedObject var model: NotchViewModel
     let nowPlaying: NowPlayingModel
     let shelf: ShelfModel
+    let battery: BatteryModel
+    @ObservedObject var activities: ActivityCenter
 
     // Opening overshoots slightly for a lively feel; closing is quicker and settles without bounce.
     private static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.72)
@@ -25,7 +27,8 @@ struct NotchView: View {
 
         ZStack(alignment: .top) {
             if model.isExpanded {
-                ExpandedContent(nowPlaying: nowPlaying, shelf: shelf, isDropTargeted: model.isDropTargeted)
+                ExpandedContent(nowPlaying: nowPlaying, shelf: shelf, battery: battery,
+                                isDropTargeted: model.isDropTargeted)
                     .padding(.top, model.hasNotch ? model.collapsedSize.height + 4 : 14)
                     .padding(.horizontal, topRadius)
                     // Laid out at the final size so text never reflows while the island grows.
@@ -36,10 +39,7 @@ struct NotchView: View {
                         removal: .opacity.animation(.easeOut(duration: 0.1))
                     ))
             } else if model.showsLiveActivity {
-                NowPlayingWings(model: nowPlaying,
-                                wingWidth: model.liveActivityWingWidth,
-                                notchWidth: model.collapsedSize.width,
-                                height: model.collapsedSize.height)
+                collapsedWings
                     .padding(.horizontal, topRadius)
                     .transition(.blurFade.animation(Self.peekAnimation))
             }
@@ -64,6 +64,31 @@ struct NotchView: View {
         .animation(model.isExpanded ? Self.openAnimation : Self.closeAnimation, value: model.isExpanded)
         .animation(Self.peekAnimation, value: model.isPeeking)
         .animation(Self.peekAnimation, value: model.showsLiveActivity)
+        .animation(Self.peekAnimation, value: activities.current?.id)
+    }
+
+    /// A transient activity (e.g. a charging alert) takes over the wings, then Now Playing returns.
+    @ViewBuilder
+    private var collapsedWings: some View {
+        if let activity = activities.current {
+            IslandWings(wingWidth: model.liveActivityWingWidth,
+                        notchWidth: model.collapsedSize.width,
+                        height: model.collapsedSize.height) {
+                activity.leading
+            } trailing: {
+                activity.trailing
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
+            .id(activity.id)
+            .transition(.blurFade)
+        } else {
+            NowPlayingWings(model: nowPlaying,
+                            wingWidth: model.liveActivityWingWidth,
+                            notchWidth: model.collapsedSize.width,
+                            height: model.collapsedSize.height)
+                .transition(.blurFade)
+        }
     }
 }
 
@@ -88,6 +113,7 @@ private extension AnyTransition {
 private struct ExpandedContent: View {
     let nowPlaying: NowPlayingModel
     let shelf: ShelfModel
+    let battery: BatteryModel
     let isDropTargeted: Bool
 
     var body: some View {
@@ -96,6 +122,8 @@ private struct ExpandedContent: View {
                 Label("Dynamic Isle", systemImage: "rectangle.topthird.inset.filled")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
+                BatteryIndicator(model: battery)
+                    .padding(.trailing, 6)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(context.date, format: .dateTime.hour().minute())
                         .monospacedDigit()

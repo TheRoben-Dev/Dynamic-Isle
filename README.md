@@ -17,11 +17,13 @@ Use `scripts/bundle.sh release` for an optimized build. Quit from the menu bar i
 - [ ] Step 2: core widgets
   - [x] Now Playing (MediaRemote via the vendored [mediaremote-adapter](Vendor/mediaremote-adapter), AppleScript fallback)
   - [x] File shelf (drop files on the notch, drag them back out; persists across launches)
-  - [ ] Battery, calendar and timers
+  - [x] Battery (header indicator, charging and low battery alerts in the collapsed island)
+  - [ ] Calendar and timers
 
 The MediaRemote adapter is built separately: run `scripts/build-mediaremote-adapter.sh` once, then `scripts/bundle.sh`
 copies it into the app. Without it, Now Playing falls back to AppleScript (Music and Spotify only).
 
-Debugging: `open build/DynamicIsle.app --args -debugStartExpanded YES` opens the island on launch (it collapses on the next mouse move).
+Debugging: `open build/DynamicIsle.app --args -debugStartExpanded YES` opens the island on launch (it collapses on the next mouse move),
+and `-debugBatteryAlert pluggedIn|unplugged|low20|low10|full|all` shows battery alerts.
 - [ ] Step 3: customization (settings window, widget toggles and ordering)
 - [ ] Step 4: polish and ship (launch at login, notarized DMG, Sparkle updates)
