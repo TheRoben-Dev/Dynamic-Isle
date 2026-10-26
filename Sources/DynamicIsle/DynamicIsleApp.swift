@@ -23,10 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var model = NotchViewModel(settings: widgets.settings)
     private var cancellables: Set<AnyCancellable> = []
     private var windowController: NotchWindowController?
+    private lazy var settingsWindow = SettingsWindowController(widgets: widgets)
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
+        setUpMainMenu()
+        model.openSettings = { [weak self] in self?.showSettings() }
         let controller = NotchWindowController(model: model, widgets: widgets)
         controller.show()
         windowController = controller
@@ -73,6 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if debugTimerSeconds > 0 {
             timer.start(seconds: debugTimerSeconds)
         }
+        // `-debugOpenSettings widgets` opens the settings window on that pane.
+        if let pane = UserDefaults.standard.string(forKey: "debugOpenSettings").flatMap(SettingsPane.init(rawValue:)) {
+            settingsWindow.show(pane: pane)
+        }
+    }
+
+    @objc private func showSettings() {
+        settingsWindow.show()
     }
 
     /// Pushes settings into the widget models now and whenever they change.
@@ -130,10 +141,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled",
                                      accessibilityDescription: "Dynamic Isle")
         let menu = NSMenu()
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Dynamic Isle",
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
         item.menu = menu
         statusItem = item
+    }
+
+    /// The app has no visible menu bar (it's an agent), but key equivalents still route through the main menu,
+    /// so ⌘, ⌘W and ⌘Q work while the settings window is in front.
+    private func setUpMainMenu() {
+        let appMenu = NSMenu()
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(NSMenuItem(title: "Quit Dynamic Isle", action: #selector(NSApplication.terminate(_:)),
+                                   keyEquivalent: "q"))
+
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+
+        let mainMenu = NSMenu()
+        for submenu in [appMenu, editMenu, windowMenu] {
+            let item = NSMenuItem()
+            item.submenu = submenu
+            mainMenu.addItem(item)
+        }
+        NSApp.mainMenu = mainMenu
     }
 }

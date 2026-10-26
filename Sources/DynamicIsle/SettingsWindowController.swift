@@ -1,0 +1,76 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+/// The settings window. The app is an agent (no Dock icon), so it activates itself to bring the window forward.
+@MainActor
+final class SettingsWindowController {
+    private let widgets: IslandModels
+    private let loginItem = LoginItemController()
+    private var window: NSWindow?
+
+    init(widgets: IslandModels) {
+        self.widgets = widgets
+    }
+
+    func show(pane: SettingsPane? = nil) {
+        if let pane { widgets.settings.selectedPane = pane }
+        let window = self.window ?? makeWindow()
+        self.window = window
+        loginItem.refresh()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeWindow() -> NSWindow {
+        let view = SettingsView(settings: widgets.settings, calendar: widgets.calendar, loginItem: loginItem)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = "Dynamic Isle Settings"
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+}
+
+/// Launch at login via SMAppService. An ad-hoc-signed build outside /Applications may be refused;
+/// the error is shown instead of failing silently.
+@MainActor
+final class LoginItemController: ObservableObject {
+    @Published private(set) var status = SMAppService.mainApp.status
+    @Published private(set) var errorMessage: String?
+
+    var isEnabled: Bool { status == .enabled || status == .requiresApproval }
+
+    func refresh() {
+        status = SMAppService.mainApp.status
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        errorMessage = nil
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        refresh()
+    }
+
+    var statusText: String {
+        switch status {
+        case .enabled: "Dynamic Isle opens when you log in."
+        case .requiresApproval: "Waiting for approval in System Settings › General › Login Items."
+        case .notRegistered: "Off."
+        case .notFound: "macOS couldn't find this copy of the app. Move it to Applications and try again."
+        @unknown default: "Unknown status."
+        }
+    }
+
+    func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+}

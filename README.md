@@ -29,6 +29,8 @@ copies it into the app. Without it, Now Playing falls back to AppleScript (Music
 
 Debugging: `open build/DynamicIsle.app --args -debugStartExpanded YES` opens the island on launch (it collapses on the next mouse move),
 `-debugBatteryAlert pluggedIn|unplugged|low20|low10|full|all` shows battery alerts,
+`-debugOpenSettings general|widgets|appearance|behavior|about` opens Settings,
 `-debugCalendarEvent YES` fakes events (one starting in 5 minutes) and `-debugTimer 10` starts a 10 second timer.
-- [ ] Step 3: customization (settings window, widget toggles and ordering)
+- [x] Step 3: customization (Settings window from the menu bar icon, ⌘, or the gear in the island:
+      widget toggles and page order, per-widget options, size, colors, animation style, hover behavior)
 - [ ] Step 4: polish and ship (launch at login, notarized DMG, Sparkle updates)
