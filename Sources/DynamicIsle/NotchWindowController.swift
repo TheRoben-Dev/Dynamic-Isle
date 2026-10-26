@@ -6,7 +6,7 @@ import SwiftUI
 final class NotchWindowController {
     /// Extra room around the expanded island so the shadow isn't clipped.
     private static let margin: CGFloat = 24
-    private static let expandDelay: Duration = .milliseconds(120)
+    private static let expandDelay: Duration = .milliseconds(50)
     private static let collapseDelay: Duration = .milliseconds(250)
 
     private let model: NotchViewModel
@@ -99,7 +99,7 @@ final class NotchWindowController {
                 expandTask = Task { [weak self] in
                     try? await Task.sleep(for: Self.expandDelay)
                     guard !Task.isCancelled, let self else { return }
-                    self.model.isExpanded = true
+                    withAnimation(NotchView.openAnimation) { self.model.isExpanded = true }
                     self.expandTask = nil
                 }
             }
@@ -110,7 +110,7 @@ final class NotchWindowController {
                 collapseTask = Task { [weak self] in
                     try? await Task.sleep(for: Self.collapseDelay)
                     guard !Task.isCancelled, let self else { return }
-                    self.model.isExpanded = false
+                    withAnimation(NotchView.closeAnimation) { self.model.isExpanded = false }
                     self.collapseTask = nil
                 }
             }
@@ -123,7 +123,7 @@ final class NotchWindowController {
         expandTask = nil
         collapseTask?.cancel()
         collapseTask = nil
-        model.isExpanded = false
+        withAnimation(NotchView.closeAnimation) { model.isExpanded = false }
         panel?.ignoresMouseEvents = true
     }
 }
