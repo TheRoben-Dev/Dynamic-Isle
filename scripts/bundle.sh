@@ -13,6 +13,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN_DIR/DynamicIsle" "$APP/Contents/MacOS/DynamicIsle"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
 # Now Playing via MediaRemote: bundle the adapter if scripts/build-mediaremote-adapter.sh has been run.
 # Without it the app falls back to AppleScript for Music and Spotify.

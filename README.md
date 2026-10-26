@@ -38,6 +38,16 @@ vendored [mediaremote-adapter](Vendor/mediaremote-adapter), which runs inside `/
 adapter into the app when it has been built. Without it, Now Playing falls back to AppleScript, which covers Music and
 Spotify only.
 
+### Releases
+
+```sh
+scripts/release.sh 0.1.0    # release build, versioned and ad-hoc signed -> build/release/DynamicIsle-0.1.0.dmg
+```
+
+Releases are published as GitHub Releases on this repository. Builds are ad-hoc signed (no Developer ID yet), so
+the first launch of a downloaded copy needs right-click › Open (or Privacy & Security › Open Anyway).
+`scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`.
+
 ### Permissions
 
 - **Calendars**: asked the first time you open the Calendar page.
@@ -56,13 +66,14 @@ Pass these after `open build/DynamicIsle.app --args`:
 | `-debugTimer 10` | Starts a 10 second timer |
 | `-debugOpenSettings general\|widgets\|appearance\|behavior\|about` | Opens Settings on that pane |
 | `-debugSettingsAppearance light\|dark` | Forces the Settings window's appearance |
+| `-debugLoginItem on\|off` | Registers or unregisters launch at login |
 
 ## Roadmap
 
 - [x] Step 1: notch shell (panel over the notch, hover to expand, pill on non-notched displays)
 - [x] Step 2: core widgets (Now Playing, Shelf, Battery, Calendar, Timer)
 - [x] Step 3: customization (Settings window)
-- [ ] Step 4: polish and ship (signed and notarized DMG, updates)
+- [x] Step 4: polish and ship (app icon, menu bar polish, low idle CPU, versioned DMG releases)
 
 ## Credits
 

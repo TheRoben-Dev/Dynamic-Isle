@@ -527,16 +527,9 @@ private struct AboutPane: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.42, green: 0.62, blue: 0.95),
-                                              Color(red: 0.62, green: 0.45, blue: 0.92)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 104, height: 104)
-                .overlay(alignment: .top) {
-                    MiniIsland(width: 58, height: 18, cornerRadius: 8)
-                        .frame(height: 18)
-                }
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 5)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 128, height: 128)
             VStack(spacing: 4) {
                 Text("Dynamic Isle").font(.system(size: 26, weight: .bold))
                 Text(version).font(.system(size: 12)).foregroundStyle(.secondary)

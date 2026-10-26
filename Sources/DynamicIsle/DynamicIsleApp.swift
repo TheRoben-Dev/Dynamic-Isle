@@ -23,7 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var model = NotchViewModel(settings: widgets.settings)
     private var cancellables: Set<AnyCancellable> = []
     private var windowController: NotchWindowController?
-    private lazy var settingsWindow = SettingsWindowController(widgets: widgets)
+    private let loginItem = LoginItemController()
+    private lazy var settingsWindow = SettingsWindowController(widgets: widgets, loginItem: loginItem)
+    private var loginMenuItem: NSMenuItem?
     private var statusItem: NSStatusItem?
 
     private var signalSources: [DispatchSourceSignal] = []
@@ -96,6 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if debugTimerSeconds > 0 {
             timer.start(seconds: debugTimerSeconds)
         }
+        // `-debugLoginItem on|off` registers or unregisters launch at login and logs the outcome.
+        if let value = UserDefaults.standard.string(forKey: "debugLoginItem") {
+            loginItem.setEnabled(value == "on")
+            NSLog("DynamicIsle login item: status=\(loginItem.status.rawValue) error=\(loginItem.errorMessage ?? "none")")
+        }
         // `-debugOpenSettings widgets` opens the settings window on that pane.
         if let pane = UserDefaults.standard.string(forKey: "debugOpenSettings").flatMap(SettingsPane.init(rawValue:)) {
             settingsWindow.show(pane: pane)
@@ -158,18 +165,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled",
-                                     accessibilityDescription: "Dynamic Isle")
+        let image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Dynamic Isle")
+        image?.isTemplate = true
+        item.button?.image = image
+        item.button?.toolTip = "Dynamic Isle"
+
         let menu = NSMenu()
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
+        menu.delegate = self
+        menu.addItem(menuItem("Settings…", #selector(showSettings), key: ","))
+        let login = menuItem("Launch at Login", #selector(toggleLaunchAtLogin))
+        menu.addItem(login)
+        loginMenuItem = login
+        menu.addItem(.separator())
+        menu.addItem(menuItem("About Dynamic Isle", #selector(showAbout)))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Dynamic Isle",
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
         item.menu = menu
         statusItem = item
+    }
+
+    private func menuItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    @objc private func showAbout() {
+        settingsWindow.show(pane: .about)
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        loginItem.setEnabled(!loginItem.isEnabled)
+        // Errors (e.g. running outside /Applications) are explained in Settings.
+        if loginItem.errorMessage != nil || loginItem.status == .requiresApproval {
+            settingsWindow.show(pane: .general)
+        }
     }
 
     /// The app has no visible menu bar (it's an agent), but key equivalents still route through the main menu,
@@ -199,5 +231,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mainMenu.addItem(item)
         }
         NSApp.mainMenu = mainMenu
+    }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuWillOpen(_ menu: NSMenu) {
+        loginItem.refresh()
+        loginMenuItem?.state = loginItem.isEnabled ? .on : .off
     }
 }

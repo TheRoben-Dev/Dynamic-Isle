@@ -133,27 +133,3 @@ struct ValueSlider: View {
         }
     }
 }
-
-/// A miniature island for appearance previews: notch-style ears and rounded bottom corners.
-struct MiniIsland: View {
-    var width: CGFloat = 70
-    var height: CGFloat = 22
-    var cornerRadius: CGFloat = 8
-    var outline: IslandOutline = .none
-    var accent: Color = .orange
-
-    var body: some View {
-        let shape = NotchShape(topRadius: 3, bottomRadius: cornerRadius)
-        shape
-            .fill(.black)
-            .overlay {
-                switch outline {
-                case .none: EmptyView()
-                case .border: shape.stroke(.white.opacity(0.5), lineWidth: 1)
-                case .glow: shape.stroke(accent.opacity(0.8), lineWidth: 1).shadow(color: accent, radius: 4)
-                }
-            }
-            .frame(width: width + 6, height: height)
-            .frame(maxHeight: .infinity, alignment: .top)
-    }
-}

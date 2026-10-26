@@ -6,11 +6,12 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController {
     private let widgets: IslandModels
-    private let loginItem = LoginItemController()
+    private let loginItem: LoginItemController
     private var window: NSWindow?
 
-    init(widgets: IslandModels) {
+    init(widgets: IslandModels, loginItem: LoginItemController) {
         self.widgets = widgets
+        self.loginItem = loginItem
     }
 
     func show(pane: SettingsPane? = nil) {
@@ -64,7 +65,9 @@ final class LoginItemController: ObservableObject {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
-            errorMessage = error.localizedDescription
+            let location = Bundle.main.bundleURL.path.hasPrefix("/Applications/") ? ""
+                : " Move Dynamic Isle to the Applications folder and try again."
+            errorMessage = error.localizedDescription + location
         }
         refresh()
     }
@@ -73,8 +76,8 @@ final class LoginItemController: ObservableObject {
         switch status {
         case .enabled: "Dynamic Isle opens when you log in."
         case .requiresApproval: "Waiting for approval in System Settings › General › Login Items."
-        case .notRegistered: "Off."
-        case .notFound: "macOS couldn't find this copy of the app. Move it to Applications and try again."
+        // macOS reports "not found" for an app that has simply never been registered.
+        case .notRegistered, .notFound: "Off."
         @unknown default: "Unknown status."
         }
     }
