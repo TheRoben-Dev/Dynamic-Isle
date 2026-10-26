@@ -71,7 +71,7 @@ struct NotchView: View {
     @ViewBuilder
     private var collapsedWings: some View {
         if let activity = activities.current {
-            IslandWings(wingWidth: model.liveActivityWingWidth,
+            IslandWings(wingWidth: activity.wingWidth ?? model.liveActivityWingWidth,
                         notchWidth: model.collapsedSize.width,
                         height: model.collapsedSize.height) {
                 activity.leading

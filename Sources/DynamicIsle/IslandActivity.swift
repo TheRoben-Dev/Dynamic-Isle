@@ -7,11 +7,15 @@ struct IslandActivity: Identifiable {
     let leading: AnyView
     let trailing: AnyView
     var duration: Duration = .seconds(3)
+    /// Width of each wing; activities with longer labels can ask for more than the default.
+    var wingWidth: CGFloat?
 
     init<Leading: View, Trailing: View>(duration: Duration = .seconds(3),
+                                        wingWidth: CGFloat? = nil,
                                         @ViewBuilder leading: () -> Leading,
                                         @ViewBuilder trailing: () -> Trailing) {
         self.duration = duration
+        self.wingWidth = wingWidth
         self.leading = AnyView(leading())
         self.trailing = AnyView(trailing())
     }

@@ -42,6 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [model] active in model.showsLiveActivity = active }
             .store(in: &cancellables)
+        activities.$current
+            .map { $0?.wingWidth }
+            .removeDuplicates()
+            .sink { [model] width in model.activityWingWidth = width }
+            .store(in: &cancellables)
         Task { await nowPlaying.start() }
 
         battery.onAlert = { [battery, activities] alert in

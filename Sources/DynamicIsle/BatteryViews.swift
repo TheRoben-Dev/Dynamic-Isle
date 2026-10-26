@@ -85,37 +85,43 @@ struct BatteryIndicator: View {
 }
 
 extension IslandActivity {
+    /// Battery alerts need a bit more room than the default wings for their labels.
+    static let batteryWingWidth: CGFloat = 92
+
+    /// Every battery alert uses the same layout so nothing jumps sides between states:
+    /// status label on the left, percentage and glyph on the right.
     static func battery(_ alert: BatteryAlert, level: Double) -> IslandActivity {
-        let percentText = Text("\(Int((level * 100).rounded()))%").monospacedDigit()
-        switch alert {
-        case .pluggedIn:
-            return IslandActivity {
-                HStack(spacing: 3) {
-                    Image(systemName: "bolt.fill").foregroundStyle(.green)
-                    percentText
-                }
-            } trailing: {
-                BatteryGlyph(level: level, color: .green, animatesFill: true)
+        let (icon, label, color): (String, String, Color) = switch alert {
+        case .pluggedIn: ("bolt.fill", "Charging", .green)
+        case .unplugged: ("powerplug.portrait", "On Battery", .white)
+        case .low(let threshold): ("exclamationmark.triangle.fill", "Low Battery", threshold <= 10 ? .red : .orange)
+        case .fullyCharged: ("checkmark.circle.fill", "Charged", .green)
+        }
+        let glyphLevel = alert == .fullyCharged ? 1 : level
+
+        return IslandActivity(wingWidth: batteryWingWidth) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .foregroundStyle(color)
+                    .frame(width: 14)
+                Text(label)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-        case .unplugged:
-            return IslandActivity {
-                BatteryGlyph(level: level, color: BatteryGlyph.color(level: level, isCharging: false, isLowPowerMode: false))
-            } trailing: {
-                percentText
+            .font(.system(size: 11, weight: .semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 10)
+        } trailing: {
+            HStack(spacing: 5) {
+                Text("\(Int((glyphLevel * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(minWidth: 34, alignment: .trailing)
+                BatteryGlyph(level: glyphLevel, color: color, showsBolt: alert == .pluggedIn,
+                             animatesFill: alert == .pluggedIn)
             }
-        case .low(let threshold):
-            let color: Color = threshold <= 10 ? .red : .orange
-            return IslandActivity {
-                BatteryGlyph(level: level, color: color)
-            } trailing: {
-                percentText.foregroundStyle(color)
-            }
-        case .fullyCharged:
-            return IslandActivity {
-                BatteryGlyph(level: 1, color: .green, showsBolt: true)
-            } trailing: {
-                Text("Charged").foregroundStyle(.green)
-            }
+            .font(.system(size: 11, weight: .semibold))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 10)
         }
     }
 }

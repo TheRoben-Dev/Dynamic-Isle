@@ -9,6 +9,8 @@ final class NotchViewModel: ObservableObject {
     @Published var geometry: NotchGeometry?
     /// A live activity (e.g. Now Playing) is showing, so the collapsed island grows wings beside the notch.
     @Published var showsLiveActivity = false
+    /// Wing width requested by the transient activity on screen, if any.
+    @Published var activityWingWidth: CGFloat?
     /// Files are being dragged over the island.
     @Published var isDropTargeted = false
 
@@ -23,7 +25,11 @@ final class NotchViewModel: ObservableObject {
     /// The collapsed island including any live activity wings; the hover hot zone follows this.
     var restingSize: CGSize {
         guard showsLiveActivity else { return collapsedSize }
-        return CGSize(width: collapsedSize.width + liveActivityWingWidth * 2, height: collapsedSize.height)
+        return CGSize(width: collapsedSize.width + wingWidth * 2, height: collapsedSize.height)
+    }
+
+    var wingWidth: CGFloat {
+        activityWingWidth ?? liveActivityWingWidth
     }
 
     var currentSize: CGSize {
