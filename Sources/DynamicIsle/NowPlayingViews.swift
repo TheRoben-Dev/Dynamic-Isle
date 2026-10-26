@@ -179,34 +179,86 @@ struct NowPlayingWings: View {
     }
 }
 
-struct EqualizerBars: View {
+/// Four bouncing bars. Driven by Core Animation keyframes, which run in the render server,
+/// so a playing track costs the app next to no CPU (a SwiftUI timeline here cost ~10%).
+struct EqualizerBars: NSViewRepresentable {
     let isPlaying: Bool
     let color: Color
 
-    private static let speeds: [Double] = [5.3, 7.1, 4.4, 6.2]
-    private static let phases: [Double] = [0, 1.7, 3.1, 0.9]
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !isPlaying)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { proxy in
-                HStack(alignment: .center, spacing: 2) {
-                    ForEach(0..<4, id: \.self) { index in
-                        Capsule()
-                            .fill(color)
-                            .frame(height: proxy.size.height * level(index, time: time))
-                    }
-                }
-                .frame(maxHeight: .infinity)
-            }
-        }
-        .animation(.easeOut(duration: 0.25), value: isPlaying)
+    func makeNSView(context: Context) -> BarsView {
+        BarsView()
     }
 
-    private func level(_ index: Int, time: TimeInterval) -> CGFloat {
-        guard isPlaying else { return 0.2 }
-        let wave = sin(time * Self.speeds[index] + Self.phases[index])
-            * sin(time * Self.speeds[(index + 2) % 4] * 0.5)
-        return 0.3 + 0.7 * abs(wave)
+    func updateNSView(_ view: BarsView, context: Context) {
+        view.update(isPlaying: isPlaying, color: NSColor(color))
+    }
+
+    final class BarsView: NSView {
+        private static let barCount = 4
+        private static let spacing: CGFloat = 2
+        /// Each bar cycles through its own levels at its own pace so they never line up.
+        private static let levels: [[CGFloat]] = [
+            [0.35, 1.0, 0.5, 0.85, 0.3],
+            [0.8, 0.4, 1.0, 0.45, 0.7],
+            [0.5, 0.9, 0.3, 1.0, 0.55],
+            [0.95, 0.35, 0.75, 0.4, 0.9],
+        ]
+        private static let durations: [CFTimeInterval] = [1.1, 0.9, 1.3, 1.0]
+        private static let pausedLevel: CGFloat = 0.2
+
+        private var bars: [CALayer] = []
+        private var isPlaying: Bool?
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            bars = (0..<Self.barCount).map { _ in
+                let bar = CALayer()
+                bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                layer?.addSublayer(bar)
+                return bar
+            }
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layout() {
+            super.layout()
+            let width = (bounds.width - Self.spacing * CGFloat(Self.barCount - 1)) / CGFloat(Self.barCount)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for (index, bar) in bars.enumerated() {
+                bar.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+                bar.position = CGPoint(x: CGFloat(index) * (width + Self.spacing) + width / 2, y: bounds.midY)
+                bar.cornerRadius = width / 2
+            }
+            CATransaction.commit()
+        }
+
+        func update(isPlaying: Bool, color: NSColor) {
+            bars.forEach { $0.backgroundColor = color.cgColor }
+            guard isPlaying != self.isPlaying else { return }
+            self.isPlaying = isPlaying
+
+            for (index, bar) in bars.enumerated() {
+                if isPlaying {
+                    let animation = CAKeyframeAnimation(keyPath: "transform.scale.y")
+                    animation.values = Self.levels[index] + [Self.levels[index][0]]
+                    animation.duration = Self.durations[index]
+                    animation.repeatCount = .infinity
+                    animation.calculationMode = .cubic
+                    bar.add(animation, forKey: "bounce")
+                } else {
+                    let current = bar.presentation()?.value(forKeyPath: "transform.scale.y") as? CGFloat ?? 1
+                    bar.removeAnimation(forKey: "bounce")
+                    let settle = CABasicAnimation(keyPath: "transform.scale.y")
+                    settle.fromValue = current
+                    settle.toValue = Self.pausedLevel
+                    settle.duration = 0.25
+                    bar.add(settle, forKey: "settle")
+                }
+                bar.transform = CATransform3DMakeScale(1, isPlaying ? 1 : Self.pausedLevel, 1)
+            }
+        }
     }
 }

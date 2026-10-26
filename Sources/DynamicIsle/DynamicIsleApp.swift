@@ -26,7 +26,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindow = SettingsWindowController(widgets: widgets)
     private var statusItem: NSStatusItem?
 
+    private var signalSources: [DispatchSourceSignal] = []
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Stops the MediaRemote adapter's perl process along with us.
+        widgets.nowPlaying.setEnabled(false)
+    }
+
+    /// `kill`/`pkill` send SIGTERM, which would end the app without applicationWillTerminate
+    /// and orphan the adapter process, so route it through a normal quit.
+    private func handleTerminationSignals() {
+        for signalNumber in [SIGTERM, SIGINT] {
+            signal(signalNumber, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        handleTerminationSignals()
         setUpStatusItem()
         setUpMainMenu()
         model.openSettings = { [weak self] in self?.showSettings() }

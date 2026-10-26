@@ -56,7 +56,17 @@ final class MediaRemoteAdapterProvider: NowPlayingProvider {
 
     func start() {
         isRunning = true
+        killOrphanedStreams()
         launchStream()
+    }
+
+    /// Streams left behind by an earlier run that was killed or crashed (their parent is now launchd).
+    private func killOrphanedStreams() {
+        let pkill = Process()
+        pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        pkill.arguments = ["-P", "1", "-f", scriptPath]
+        try? pkill.run()
+        pkill.waitUntilExit()
     }
 
     func stop() {
