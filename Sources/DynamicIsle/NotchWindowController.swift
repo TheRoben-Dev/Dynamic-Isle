@@ -6,7 +6,7 @@ import SwiftUI
 final class NotchWindowController {
     /// Extra room around the expanded island so the shadow isn't clipped.
     private static let margin: CGFloat = 24
-    private static let expandDelay: Duration = .milliseconds(50)
+    private static let expandDelay: Duration = .milliseconds(80)
     private static let collapseDelay: Duration = .milliseconds(250)
 
     private let model: NotchViewModel
@@ -91,6 +91,10 @@ final class NotchWindowController {
         let inside = geometry.hotZone(for: size, horizontalSlop: slop).contains(NSEvent.mouseLocation)
 
         panel.ignoresMouseEvents = !inside
+        let shouldPeek = inside && !model.isExpanded
+        if model.isPeeking != shouldPeek {
+            model.isPeeking = shouldPeek
+        }
 
         if inside {
             collapseTask?.cancel()
@@ -99,7 +103,8 @@ final class NotchWindowController {
                 expandTask = Task { [weak self] in
                     try? await Task.sleep(for: Self.expandDelay)
                     guard !Task.isCancelled, let self else { return }
-                    withAnimation(NotchView.openAnimation) { self.model.isExpanded = true }
+                    self.model.isPeeking = false
+                    self.model.isExpanded = true
                     self.expandTask = nil
                 }
             }
@@ -110,7 +115,7 @@ final class NotchWindowController {
                 collapseTask = Task { [weak self] in
                     try? await Task.sleep(for: Self.collapseDelay)
                     guard !Task.isCancelled, let self else { return }
-                    withAnimation(NotchView.closeAnimation) { self.model.isExpanded = false }
+                    self.model.isExpanded = false
                     self.collapseTask = nil
                 }
             }
@@ -123,7 +128,8 @@ final class NotchWindowController {
         expandTask = nil
         collapseTask?.cancel()
         collapseTask = nil
-        withAnimation(NotchView.closeAnimation) { model.isExpanded = false }
+        model.isPeeking = false
+        model.isExpanded = false
         panel?.ignoresMouseEvents = true
     }
 }

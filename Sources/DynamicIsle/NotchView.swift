@@ -3,68 +3,64 @@ import SwiftUI
 struct NotchView: View {
     @ObservedObject var model: NotchViewModel
 
-    private var cornerRadius: CGFloat {
-        if model.isExpanded { return 28 }
-        return model.hasNotch ? 10 : model.collapsedSize.height / 2
+    // Opening overshoots slightly for a lively feel; closing is quicker and settles without bounce.
+    private static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.72)
+    private static let closeAnimation = Animation.spring(response: 0.3, dampingFraction: 0.95)
+    private static let peekAnimation = Animation.spring(response: 0.25, dampingFraction: 0.6)
+
+    private var topRadius: CGFloat {
+        model.isExpanded ? 14 : 6
+    }
+
+    private var bottomRadius: CGFloat {
+        if model.isExpanded { return 30 }
+        return model.hasNotch ? 10 : model.currentSize.height / 2
     }
 
     var body: some View {
         let size = model.currentSize
-        let shape = UnevenRoundedRectangle(bottomLeadingRadius: cornerRadius,
-                                           bottomTrailingRadius: cornerRadius,
-                                           style: .continuous)
+        let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
 
         ZStack(alignment: .top) {
-            shape.fill(.black)
-
             if model.isExpanded {
-                // Laid out at the final size so text never reflows while the island grows;
-                // the shape mask reveals it as the island opens.
                 ExpandedContent()
                     .padding(.top, model.hasNotch ? model.collapsedSize.height + 4 : 14)
-                    .frame(width: model.expandedSize.width, height: model.expandedSize.height, alignment: .top)
-                    .transition(.contentReveal)
+                    .padding(.horizontal, topRadius)
+                    // Laid out at the final size so text never reflows while the island grows.
+                    .frame(width: model.expandedSize.width + topRadius * 2,
+                           height: model.expandedSize.height, alignment: .top)
+                    .transition(.asymmetric(
+                        insertion: .blurFade.animation(.spring(response: 0.38, dampingFraction: 0.85).delay(0.06)),
+                        removal: .opacity.animation(.easeOut(duration: 0.1))
+                    ))
             }
         }
-        .frame(width: size.width, height: size.height, alignment: .top)
+        // The ears sit outside the body, so the shape is wider than the island itself.
+        .frame(width: size.width + topRadius * 2, height: size.height, alignment: .top)
+        .background(shape.fill(.black))
         .clipShape(shape)
-        .background(
-            shape
-                .fill(.black)
-                .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
-                .opacity(model.isExpanded ? 1 : 0)
-        )
+        .shadow(color: .black.opacity(model.isExpanded ? 0.45 : 0), radius: 14, y: 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(model.isExpanded ? Self.openAnimation : Self.closeAnimation, value: model.isExpanded)
+        .animation(Self.peekAnimation, value: model.isPeeking)
     }
 }
 
-extension NotchView {
-    /// Opening: a soft spring with a hint of overshoot, like the system Dynamic Island.
-    static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.74)
-    /// Closing: quicker and critically damped so it snaps back into the notch without wobble.
-    static let closeAnimation = Animation.spring(response: 0.3, dampingFraction: 1)
-}
-
-private struct BlurScaleModifier: ViewModifier {
-    let progress: CGFloat  // 0 = hidden, 1 = shown
+/// Content fades in from a soft blur while scaling down from the notch.
+private struct BlurFade: ViewModifier {
+    let active: Bool
 
     func body(content: Content) -> some View {
         content
-            .blur(radius: (1 - progress) * 8)
-            .scaleEffect(0.92 + 0.08 * progress, anchor: .top)
-            .opacity(progress)
+            .blur(radius: active ? 10 : 0)
+            .opacity(active ? 0 : 1)
+            .scaleEffect(active ? 0.85 : 1, anchor: .top)
     }
 }
 
 private extension AnyTransition {
-    /// Content fades in slightly after the island starts growing and leaves quickly on close.
-    static var contentReveal: AnyTransition {
-        .asymmetric(
-            insertion: .modifier(active: BlurScaleModifier(progress: 0), identity: BlurScaleModifier(progress: 1))
-                .animation(.smooth(duration: 0.32).delay(0.07)),
-            removal: .modifier(active: BlurScaleModifier(progress: 0), identity: BlurScaleModifier(progress: 1))
-                .animation(.easeIn(duration: 0.12))
-        )
+    static var blurFade: AnyTransition {
+        .modifier(active: BlurFade(active: true), identity: BlurFade(active: false))
     }
 }
 
