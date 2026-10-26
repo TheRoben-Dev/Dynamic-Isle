@@ -90,7 +90,7 @@ private struct ShelfTile: View {
         .contentShape(Rectangle())
         .onHover { hover.isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: hover.isHovered)
-        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
+        .onDrag { Self.dragProvider(for: item.url) }
         .onTapGesture(count: 2) { model.open(item) }
         .contextMenu {
             Button("Open") { model.open(item) }
@@ -99,6 +99,15 @@ private struct ShelfTile: View {
             Button("Remove") { model.remove(item) }
         }
         .help(item.name)
+    }
+
+    /// Vends only the file URL, so Finder and other apps copy the real file under its own name.
+    /// (`NSItemProvider(contentsOf:)` also offers the raw contents first, and receivers that take
+    /// those write a new file with a generic name.)
+    private static func dragProvider(for url: URL) -> NSItemProvider {
+        let provider = NSItemProvider(object: url as NSURL)
+        provider.suggestedName = url.lastPathComponent
+        return provider
     }
 }
 
