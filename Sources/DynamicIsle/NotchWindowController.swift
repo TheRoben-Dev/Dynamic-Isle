@@ -11,20 +11,27 @@ final class NotchWindowController {
 
     private let model: NotchViewModel
     private let nowPlaying: NowPlayingModel
+    private let shelf: ShelfModel
     private var panel: NotchPanel?
     private var eventMonitors: [Any] = []
     private var screenObserver: NSObjectProtocol?
     private var expandTask: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
 
-    init(model: NotchViewModel, nowPlaying: NowPlayingModel) {
+    init(model: NotchViewModel, nowPlaying: NowPlayingModel, shelf: ShelfModel) {
         self.model = model
         self.nowPlaying = nowPlaying
+        self.shelf = shelf
     }
 
     func show() {
         layout()
         installEventMonitors()
+        // Debugging aid for screenshots: `open DynamicIsle.app --args -debugStartExpanded YES`.
+        // The island collapses again on the next mouse move.
+        if UserDefaults.standard.bool(forKey: "debugStartExpanded") {
+            model.isExpanded = true
+        }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -55,7 +62,7 @@ final class NotchWindowController {
 
     private func makePanel(frame: NSRect) -> NotchPanel {
         let panel = NotchPanel(contentRect: frame)
-        let hostingView = FirstMouseHostingView(rootView: NotchView(model: model, nowPlaying: nowPlaying))
+        let hostingView = FirstMouseHostingView(rootView: NotchView(model: model, nowPlaying: nowPlaying, shelf: shelf))
         // Keep SwiftUI from resizing the panel; the island animates inside a fixed canvas.
         hostingView.sizingOptions = []
         panel.contentView = hostingView
@@ -86,6 +93,8 @@ final class NotchWindowController {
         }
     }
 
+    /// Mouse moves, and drags from other apps (e.g. files from Finder), both open the island when they reach the notch;
+    /// once the panel accepts mouse events it becomes the drop destination for the shelf.
     private func updateHover() {
         guard let geometry = model.geometry, let panel else { return }
         let size = model.isExpanded ? model.expandedSize : model.restingSize

@@ -21,13 +21,14 @@ enum DynamicIsleApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = NotchViewModel()
     private let nowPlaying = NowPlayingModel()
+    private let shelf = ShelfModel()
     private var cancellables: Set<AnyCancellable> = []
     private var windowController: NotchWindowController?
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
-        let controller = NotchWindowController(model: model, nowPlaying: nowPlaying)
+        let controller = NotchWindowController(model: model, nowPlaying: nowPlaying, shelf: shelf)
         controller.show()
         windowController = controller
 

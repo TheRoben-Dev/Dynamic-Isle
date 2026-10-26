@@ -3,6 +3,7 @@ import SwiftUI
 struct NotchView: View {
     @ObservedObject var model: NotchViewModel
     let nowPlaying: NowPlayingModel
+    let shelf: ShelfModel
 
     // Opening overshoots slightly for a lively feel; closing is quicker and settles without bounce.
     private static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.72)
@@ -24,7 +25,7 @@ struct NotchView: View {
 
         ZStack(alignment: .top) {
             if model.isExpanded {
-                ExpandedContent(nowPlaying: nowPlaying)
+                ExpandedContent(nowPlaying: nowPlaying, shelf: shelf, isDropTargeted: model.isDropTargeted)
                     .padding(.top, model.hasNotch ? model.collapsedSize.height + 4 : 14)
                     .padding(.horizontal, topRadius)
                     // Laid out at the final size so text never reflows while the island grows.
@@ -48,6 +49,17 @@ struct NotchView: View {
         .background(shape.fill(.black))
         .clipShape(shape)
         .shadow(color: .black.opacity(model.isExpanded ? 0.45 : 0), radius: 14, y: 6)
+        .dropDestination(for: URL.self) { urls, _ in
+            shelf.add(urls)
+            return true
+        } isTargeted: { targeted in
+            model.isDropTargeted = targeted
+            // Open right away so the shelf is there to drop onto.
+            if targeted && !model.isExpanded {
+                model.isPeeking = false
+                model.isExpanded = true
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(model.isExpanded ? Self.openAnimation : Self.closeAnimation, value: model.isExpanded)
         .animation(Self.peekAnimation, value: model.isPeeking)
@@ -75,6 +87,8 @@ private extension AnyTransition {
 
 private struct ExpandedContent: View {
     let nowPlaying: NowPlayingModel
+    let shelf: ShelfModel
+    let isDropTargeted: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -89,7 +103,11 @@ private struct ExpandedContent: View {
                 .font(.system(size: 13, weight: .medium))
             }
 
-            NowPlayingCard(model: nowPlaying)
+            HStack(spacing: 10) {
+                NowPlayingCard(model: nowPlaying)
+                ShelfView(model: shelf, isDropTargeted: isDropTargeted)
+                    .frame(width: 250)
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 22)

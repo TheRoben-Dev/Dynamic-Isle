@@ -39,6 +39,7 @@ struct NowPlayingCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
     }
 }
@@ -126,10 +127,6 @@ private struct HoverButtonStyle: ButtonStyle {
                 .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
         }
     }
-}
-
-private final class HoverState: ObservableObject {
-    @Published var isHovered = false
 }
 
 // MARK: - Shared pieces

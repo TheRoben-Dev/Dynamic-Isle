@@ -9,8 +9,10 @@ final class NotchViewModel: ObservableObject {
     @Published var geometry: NotchGeometry?
     /// A live activity (e.g. Now Playing) is showing, so the collapsed island grows wings beside the notch.
     @Published var showsLiveActivity = false
+    /// Files are being dragged over the island.
+    @Published var isDropTargeted = false
 
-    let expandedSize = CGSize(width: 560, height: 190)
+    let expandedSize = CGSize(width: 660, height: 190)
     let liveActivityWingWidth: CGFloat = 70
     private let peekGrowth = CGSize(width: 18, height: 4)
 
