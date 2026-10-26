@@ -9,13 +9,17 @@ struct IslandActivity: Identifiable {
     var duration: Duration = .seconds(3)
     /// Width of each wing; activities with longer labels can ask for more than the default.
     var wingWidth: CGFloat?
+    /// Prominent activities (a finished timer) make the island a little larger and go away when hovered.
+    var isProminent = false
 
     init<Leading: View, Trailing: View>(duration: Duration = .seconds(3),
                                         wingWidth: CGFloat? = nil,
+                                        isProminent: Bool = false,
                                         @ViewBuilder leading: () -> Leading,
                                         @ViewBuilder trailing: () -> Trailing) {
         self.duration = duration
         self.wingWidth = wingWidth
+        self.isProminent = isProminent
         self.leading = AnyView(leading())
         self.trailing = AnyView(trailing())
     }
@@ -32,6 +36,13 @@ final class ActivityCenter: ObservableObject {
     func post(_ activity: IslandActivity) {
         pending.append(activity)
         if timer == nil { showNext() }
+    }
+
+    /// Hovering the island acknowledges a prominent activity.
+    func dismissProminent() {
+        guard current?.isProminent == true else { return }
+        timer?.cancel()
+        showNext()
     }
 
     private func showNext() {

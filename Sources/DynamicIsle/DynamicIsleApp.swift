@@ -20,39 +20,57 @@ enum DynamicIsleApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = NotchViewModel()
-    private let nowPlaying = NowPlayingModel()
-    private let shelf = ShelfModel()
-    private let battery = BatteryModel()
-    private let activities = ActivityCenter()
+    private let widgets = IslandModels()
     private var cancellables: Set<AnyCancellable> = []
     private var windowController: NotchWindowController?
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
-        let controller = NotchWindowController(model: model, nowPlaying: nowPlaying, shelf: shelf,
-                                               battery: battery, activities: activities)
+        let controller = NotchWindowController(model: model, widgets: widgets)
         controller.show()
         windowController = controller
 
-        // Wings show for Now Playing and for any transient activity.
+        let (nowPlaying, battery, calendar, timer, activities) =
+            (widgets.nowPlaying, widgets.battery, widgets.calendar, widgets.timer, widgets.activities)
+
+        // Wings show for Now Playing, a timer, and any transient activity.
         nowPlaying.$isLiveActivityActive
-            .combineLatest(activities.$current.map { $0 != nil })
-            .map { $0 || $1 }
+            .combineLatest(timer.$state.map { $0 != .idle }, activities.$current.map { $0 != nil })
+            .map { $0 || $1 || $2 }
             .removeDuplicates()
             .sink { [model] active in model.showsLiveActivity = active }
             .store(in: &cancellables)
         activities.$current
-            .map { $0?.wingWidth }
-            .removeDuplicates()
-            .sink { [model] width in model.activityWingWidth = width }
+            .sink { [model] activity in
+                model.activityWingWidth = activity?.wingWidth
+                model.isActivityProminent = activity?.isProminent ?? false
+            }
             .store(in: &cancellables)
         Task { await nowPlaying.start() }
 
         battery.onAlert = { [battery, activities] alert in
             activities.post(.battery(alert, level: battery.level))
         }
+        calendar.onAlert = { [activities] event, alert in
+            activities.post(.calendar(event, alert))
+        }
+        timer.onFinish = { [activities] in
+            NSSound(named: "Glass")?.play()
+            activities.post(.timerFinished())
+        }
+        timer.resume()
+
         postDebugBatteryAlertIfRequested()
+        // Debugging aids for screenshots: `-debugCalendarEvent YES` fakes events (one starting in 5 minutes),
+        // `-debugTimer 10` starts a 10 second timer.
+        if UserDefaults.standard.bool(forKey: "debugCalendarEvent") {
+            calendar.useFakeEvents()
+        }
+        let debugTimerSeconds = UserDefaults.standard.double(forKey: "debugTimer")
+        if debugTimerSeconds > 0 {
+            timer.start(seconds: debugTimerSeconds)
+        }
     }
 
     /// Debugging aid for screenshots: `open DynamicIsle.app --args -debugBatteryAlert pluggedIn`
@@ -65,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         let levels: [String: Double] = ["low20": 0.2, "low10": 0.1, "full": 1]
         let names = name == "all" ? ["pluggedIn", "unplugged", "low20", "low10", "full"] : [name]
-        Task { [activities, battery] in
+        Task { [activities = widgets.activities, battery = widgets.battery] in
             try? await Task.sleep(for: .seconds(1))
             for name in names {
                 guard let alert = alerts[name] else { continue }

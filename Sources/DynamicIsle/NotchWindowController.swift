@@ -10,23 +10,16 @@ final class NotchWindowController {
     private static let collapseDelay: Duration = .milliseconds(250)
 
     private let model: NotchViewModel
-    private let nowPlaying: NowPlayingModel
-    private let shelf: ShelfModel
-    private let battery: BatteryModel
-    private let activities: ActivityCenter
+    private let widgets: IslandModels
     private var panel: NotchPanel?
     private var eventMonitors: [Any] = []
     private var screenObserver: NSObjectProtocol?
     private var expandTask: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
 
-    init(model: NotchViewModel, nowPlaying: NowPlayingModel, shelf: ShelfModel,
-         battery: BatteryModel, activities: ActivityCenter) {
+    init(model: NotchViewModel, widgets: IslandModels) {
         self.model = model
-        self.nowPlaying = nowPlaying
-        self.shelf = shelf
-        self.battery = battery
-        self.activities = activities
+        self.widgets = widgets
     }
 
     func show() {
@@ -67,8 +60,7 @@ final class NotchWindowController {
 
     private func makePanel(frame: NSRect) -> NotchPanel {
         let panel = NotchPanel(contentRect: frame)
-        let hostingView = FirstMouseHostingView(rootView: NotchView(model: model, nowPlaying: nowPlaying, shelf: shelf,
-                                                                     battery: battery, activities: activities))
+        let hostingView = FirstMouseHostingView(rootView: NotchView(model: model, widgets: widgets))
         // Keep SwiftUI from resizing the panel; the island animates inside a fixed canvas.
         hostingView.sizingOptions = []
         panel.contentView = hostingView
@@ -114,6 +106,7 @@ final class NotchWindowController {
         }
 
         if inside {
+            widgets.activities.dismissProminent()
             collapseTask?.cancel()
             collapseTask = nil
             if !model.isExpanded && expandTask == nil {

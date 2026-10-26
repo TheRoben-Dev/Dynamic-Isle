@@ -22,6 +22,10 @@
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>Dynamic Isle reads what Music or Spotify is playing and controls playback from the notch.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Dynamic Isle shows your next events in the notch and reminds you shortly before they start.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Dynamic Isle shows your next events in the notch and reminds you shortly before they start.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
