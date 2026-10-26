@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotchView: View {
     @ObservedObject var model: NotchViewModel
+    let nowPlaying: NowPlayingModel
 
     // Opening overshoots slightly for a lively feel; closing is quicker and settles without bounce.
     private static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.72)
@@ -23,7 +24,7 @@ struct NotchView: View {
 
         ZStack(alignment: .top) {
             if model.isExpanded {
-                ExpandedContent()
+                ExpandedContent(nowPlaying: nowPlaying)
                     .padding(.top, model.hasNotch ? model.collapsedSize.height + 4 : 14)
                     .padding(.horizontal, topRadius)
                     // Laid out at the final size so text never reflows while the island grows.
@@ -33,6 +34,13 @@ struct NotchView: View {
                         insertion: .blurFade.animation(.spring(response: 0.38, dampingFraction: 0.85).delay(0.06)),
                         removal: .opacity.animation(.easeOut(duration: 0.1))
                     ))
+            } else if model.showsLiveActivity {
+                NowPlayingWings(model: nowPlaying,
+                                wingWidth: model.liveActivityWingWidth,
+                                notchWidth: model.collapsedSize.width,
+                                height: model.collapsedSize.height)
+                    .padding(.horizontal, topRadius)
+                    .transition(.blurFade.animation(Self.peekAnimation))
             }
         }
         // The ears sit outside the body, so the shape is wider than the island itself.
@@ -43,6 +51,7 @@ struct NotchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(model.isExpanded ? Self.openAnimation : Self.closeAnimation, value: model.isExpanded)
         .animation(Self.peekAnimation, value: model.isPeeking)
+        .animation(Self.peekAnimation, value: model.showsLiveActivity)
     }
 }
 
@@ -65,6 +74,8 @@ private extension AnyTransition {
 }
 
 private struct ExpandedContent: View {
+    let nowPlaying: NowPlayingModel
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -78,13 +89,7 @@ private struct ExpandedContent: View {
                 .font(.system(size: 13, weight: .medium))
             }
 
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.white.opacity(0.08))
-                .overlay(
-                    Text("Widgets land here in step 2")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.55))
-                )
+            NowPlayingCard(model: nowPlaying)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 22)

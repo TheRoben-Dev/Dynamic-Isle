@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 @main
 enum DynamicIsleApp {
@@ -19,14 +20,22 @@ enum DynamicIsleApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = NotchViewModel()
+    private let nowPlaying = NowPlayingModel()
+    private var cancellables: Set<AnyCancellable> = []
     private var windowController: NotchWindowController?
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
-        let controller = NotchWindowController(model: model)
+        let controller = NotchWindowController(model: model, nowPlaying: nowPlaying)
         controller.show()
         windowController = controller
+
+        nowPlaying.$isLiveActivityActive
+            .removeDuplicates()
+            .sink { [model] active in model.showsLiveActivity = active }
+            .store(in: &cancellables)
+        Task { await nowPlaying.start() }
     }
 
     private func setUpStatusItem() {

@@ -20,6 +20,8 @@
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Dynamic Isle reads what Music or Spotify is playing and controls playback from the notch.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

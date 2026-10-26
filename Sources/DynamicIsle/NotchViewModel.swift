@@ -7,21 +7,30 @@ final class NotchViewModel: ObservableObject {
     /// Cursor is over the collapsed island; it grows slightly as instant feedback before opening.
     @Published var isPeeking = false
     @Published var geometry: NotchGeometry?
+    /// A live activity (e.g. Now Playing) is showing, so the collapsed island grows wings beside the notch.
+    @Published var showsLiveActivity = false
 
     let expandedSize = CGSize(width: 560, height: 190)
+    let liveActivityWingWidth: CGFloat = 70
     private let peekGrowth = CGSize(width: 18, height: 4)
 
     var collapsedSize: CGSize {
         geometry?.collapsedSize ?? NotchGeometry.fallbackSize
     }
 
+    /// The collapsed island including any live activity wings; the hover hot zone follows this.
+    var restingSize: CGSize {
+        guard showsLiveActivity else { return collapsedSize }
+        return CGSize(width: collapsedSize.width + liveActivityWingWidth * 2, height: collapsedSize.height)
+    }
+
     var currentSize: CGSize {
         if isExpanded { return expandedSize }
         if isPeeking {
-            return CGSize(width: collapsedSize.width + peekGrowth.width,
-                          height: collapsedSize.height + peekGrowth.height)
+            return CGSize(width: restingSize.width + peekGrowth.width,
+                          height: restingSize.height + peekGrowth.height)
         }
-        return collapsedSize
+        return restingSize
     }
 
     var hasNotch: Bool {

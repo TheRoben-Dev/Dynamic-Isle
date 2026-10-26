@@ -10,14 +10,16 @@ final class NotchWindowController {
     private static let collapseDelay: Duration = .milliseconds(250)
 
     private let model: NotchViewModel
+    private let nowPlaying: NowPlayingModel
     private var panel: NotchPanel?
     private var eventMonitors: [Any] = []
     private var screenObserver: NSObjectProtocol?
     private var expandTask: Task<Void, Never>?
     private var collapseTask: Task<Void, Never>?
 
-    init(model: NotchViewModel) {
+    init(model: NotchViewModel, nowPlaying: NowPlayingModel) {
         self.model = model
+        self.nowPlaying = nowPlaying
     }
 
     func show() {
@@ -53,7 +55,7 @@ final class NotchWindowController {
 
     private func makePanel(frame: NSRect) -> NotchPanel {
         let panel = NotchPanel(contentRect: frame)
-        let hostingView = NSHostingView(rootView: NotchView(model: model))
+        let hostingView = FirstMouseHostingView(rootView: NotchView(model: model, nowPlaying: nowPlaying))
         // Keep SwiftUI from resizing the panel; the island animates inside a fixed canvas.
         hostingView.sizingOptions = []
         panel.contentView = hostingView
@@ -86,7 +88,7 @@ final class NotchWindowController {
 
     private func updateHover() {
         guard let geometry = model.geometry, let panel else { return }
-        let size = model.isExpanded ? model.expandedSize : model.collapsedSize
+        let size = model.isExpanded ? model.expandedSize : model.restingSize
         let slop: CGFloat = model.isExpanded ? 0 : 10
         let inside = geometry.hotZone(for: size, horizontalSlop: slop).contains(NSEvent.mouseLocation)
 
@@ -132,4 +134,9 @@ final class NotchWindowController {
         model.isExpanded = false
         panel?.ignoresMouseEvents = true
     }
+}
+
+/// The panel never becomes key, so let the first click land on buttons instead of being swallowed.
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
