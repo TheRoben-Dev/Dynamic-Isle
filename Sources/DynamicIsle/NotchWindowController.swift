@@ -1,0 +1,129 @@
+import AppKit
+import SwiftUI
+
+/// Owns the notch panel, keeps it positioned on the right screen, and drives hover expand/collapse.
+@MainActor
+final class NotchWindowController {
+    /// Extra room around the expanded island so the shadow isn't clipped.
+    private static let margin: CGFloat = 24
+    private static let expandDelay: Duration = .milliseconds(120)
+    private static let collapseDelay: Duration = .milliseconds(250)
+
+    private let model: NotchViewModel
+    private var panel: NotchPanel?
+    private var eventMonitors: [Any] = []
+    private var screenObserver: NSObjectProtocol?
+    private var expandTask: Task<Void, Never>?
+    private var collapseTask: Task<Void, Never>?
+
+    init(model: NotchViewModel) {
+        self.model = model
+    }
+
+    func show() {
+        layout()
+        installEventMonitors()
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.layout() }
+        }
+    }
+
+    // MARK: - Layout
+
+    private func layout() {
+        guard let screen = NotchGeometry.preferredScreen() else { return }
+        model.geometry = NotchGeometry(screen: screen)
+
+        let size = CGSize(width: model.expandedSize.width + Self.margin * 2,
+                          height: model.expandedSize.height + Self.margin)
+        let frame = NSRect(x: screen.frame.midX - size.width / 2,
+                           y: screen.frame.maxY - size.height,
+                           width: size.width,
+                           height: size.height)
+
+        let panel = self.panel ?? makePanel(frame: frame)
+        self.panel = panel
+        panel.setFrame(frame, display: true)
+        panel.orderFrontRegardless()
+    }
+
+    private func makePanel(frame: NSRect) -> NotchPanel {
+        let panel = NotchPanel(contentRect: frame)
+        let hostingView = NSHostingView(rootView: NotchView(model: model))
+        // Keep SwiftUI from resizing the panel; the island animates inside a fixed canvas.
+        hostingView.sizingOptions = []
+        panel.contentView = hostingView
+        return panel
+    }
+
+    // MARK: - Mouse tracking
+
+    private func installEventMonitors() {
+        let moveEvents: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: moveEvents, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateHover() }
+        }) {
+            eventMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: moveEvents, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.updateHover() }
+            return event
+        }) {
+            eventMonitors.append(local)
+        }
+        // A click anywhere outside the expanded island closes it right away.
+        if let clickOutside = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.collapseNow() }
+        }) {
+            eventMonitors.append(clickOutside)
+        }
+    }
+
+    private func updateHover() {
+        guard let geometry = model.geometry, let panel else { return }
+        let size = model.isExpanded ? model.expandedSize : model.collapsedSize
+        let slop: CGFloat = model.isExpanded ? 0 : 10
+        let inside = geometry.hotZone(for: size, horizontalSlop: slop).contains(NSEvent.mouseLocation)
+
+        panel.ignoresMouseEvents = !inside
+
+        if inside {
+            collapseTask?.cancel()
+            collapseTask = nil
+            if !model.isExpanded && expandTask == nil {
+                expandTask = Task { [weak self] in
+                    try? await Task.sleep(for: Self.expandDelay)
+                    guard !Task.isCancelled, let self else { return }
+                    self.model.isExpanded = true
+                    self.expandTask = nil
+                }
+            }
+        } else {
+            expandTask?.cancel()
+            expandTask = nil
+            if model.isExpanded && collapseTask == nil {
+                collapseTask = Task { [weak self] in
+                    try? await Task.sleep(for: Self.collapseDelay)
+                    guard !Task.isCancelled, let self else { return }
+                    self.model.isExpanded = false
+                    self.collapseTask = nil
+                }
+            }
+        }
+    }
+
+    private func collapseNow() {
+        guard model.isExpanded else { return }
+        expandTask?.cancel()
+        expandTask = nil
+        collapseTask?.cancel()
+        collapseTask = nil
+        model.isExpanded = false
+        panel?.ignoresMouseEvents = true
+    }
+}
