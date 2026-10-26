@@ -9,8 +9,14 @@ final class NowPlayingModel: ObservableObject {
     /// True while playing and for a few seconds after pausing, so the collapsed live activity doesn't flicker.
     @Published private(set) var isLiveActivityActive = false
 
-    private static let pauseLinger: Duration = .seconds(5)
+    /// Seconds the collapsed live activity lingers after pausing.
+    var pauseLinger: Double = 5
+    /// Whether playback shows wings in the collapsed island at all.
+    var showsWings = true {
+        didSet { updateLiveActivity() }
+    }
 
+    private var isEnabled = false
     private var provider: NowPlayingProvider?
     private var lingerTask: Task<Void, Never>?
 
@@ -30,14 +36,29 @@ final class NowPlayingModel: ObservableObject {
         return info.duration > 0 ? min(max(0, elapsed), info.duration) : max(0, elapsed)
     }
 
+    /// Starts or stops listening; a disabled widget doesn't talk to any player.
+    func setEnabled(_ enabled: Bool) {
+        guard enabled != isEnabled else { return }
+        isEnabled = enabled
+        if enabled {
+            Task { await start() }
+        } else {
+            provider?.stop()
+            provider = nil
+            apply(nil)
+        }
+    }
+
     /// Uses MediaRemote through the bundled adapter when it works on this macOS, otherwise AppleScript.
-    func start() async {
+    private func start() async {
         let provider: NowPlayingProvider
         if let adapter = MediaRemoteAdapterProvider(), await adapter.isFunctional() {
             provider = adapter
         } else {
             provider = AppleScriptNowPlayingProvider()
         }
+        // Disabled while the adapter's self-test ran.
+        guard isEnabled, self.provider == nil else { return }
         provider.onUpdate = { [weak self] info in self?.apply(info) }
         self.provider = provider
         provider.start()
@@ -88,7 +109,11 @@ final class NowPlayingModel: ObservableObject {
     }
 
     private func updateLiveActivity() {
-        if isPlaying {
+        if !showsWings {
+            lingerTask?.cancel()
+            lingerTask = nil
+            isLiveActivityActive = false
+        } else if isPlaying {
             lingerTask?.cancel()
             lingerTask = nil
             if !isLiveActivityActive { isLiveActivityActive = true }
@@ -98,7 +123,7 @@ final class NowPlayingModel: ObservableObject {
             isLiveActivityActive = false
         } else if isLiveActivityActive && lingerTask == nil {
             lingerTask = Task { [weak self] in
-                try? await Task.sleep(for: Self.pauseLinger)
+                try? await Task.sleep(for: .seconds(self?.pauseLinger ?? 5))
                 guard !Task.isCancelled, let self else { return }
                 self.isLiveActivityActive = false
                 self.lingerTask = nil

@@ -24,9 +24,19 @@ struct NotchGeometry {
         }
     }
 
-    /// Prefers the built-in notched display, otherwise the main screen.
-    static func preferredScreen() -> NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
+    /// The screen for the user's display choice. Automatic prefers the built-in notched display;
+    /// a named screen that isn't connected falls back to automatic.
+    static func screen(for choice: DisplayChoice) -> NSScreen? {
+        let automatic = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
+        switch choice {
+        case .automatic:
+            return automatic
+        case .main:
+            // The screen with the menu bar, which NSScreen.main isn't (that's the one with the key window).
+            return NSScreen.screens.first ?? automatic
+        case .named(let name):
+            return NSScreen.screens.first { $0.localizedName == name } ?? automatic
+        }
     }
 
     /// A rect of the given size hanging from the top center of the screen, in global screen coordinates.

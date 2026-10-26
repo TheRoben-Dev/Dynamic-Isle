@@ -13,6 +13,12 @@ struct UpcomingEvent: Identifiable, Equatable {
     let joinURL: URL?
 }
 
+struct CalendarInfo: Identifiable {
+    let id: String
+    let title: String
+    let color: Color
+}
+
 enum CalendarAlert {
     case startingSoon
     case starting
@@ -25,11 +31,20 @@ final class CalendarModel: ObservableObject {
 
     @Published private(set) var access: Access
     @Published private(set) var events: [UpcomingEvent] = []
+    /// Every event calendar, for the settings window.
+    @Published private(set) var calendars: [CalendarInfo] = []
+
+    /// Calendars left out of "Up next" and alerts.
+    var excludedCalendarIDs: Set<String> = [] {
+        didSet { if oldValue != excludedCalendarIDs { refreshIfWatching() } }
+    }
+    /// How long before an event the heads-up alert appears.
+    var leadTime: TimeInterval = 5 * 60 {
+        didSet { if oldValue != leadTime { refreshIfWatching() } }
+    }
 
     /// Called 5 minutes before an event and again when it starts.
     var onAlert: ((UpcomingEvent, CalendarAlert) -> Void)?
-
-    static let alertLeadTime: TimeInterval = 5 * 60
 
     private let store = EKEventStore()
     private var storeObserver: NSObjectProtocol?
@@ -75,7 +90,7 @@ final class CalendarModel: ObservableObject {
     /// Debugging aid: replaces the calendar with made-up events, the first starting a few minutes from now.
     func useFakeEvents() {
         let now = Date.now
-        let start = now.addingTimeInterval(Self.alertLeadTime - 10)
+        let start = now.addingTimeInterval(leadTime - 10)
         fakeEvents = [
             UpcomingEvent(id: "fake-1", title: "Design review", start: start, end: start.addingTimeInterval(1800),
                           isAllDay: false, color: .purple, joinURL: URL(string: "https://meet.google.com/abc-defg-hij")),
@@ -107,14 +122,25 @@ final class CalendarModel: ObservableObject {
         refresh()
     }
 
+    private func refreshIfWatching() {
+        if minuteTimer != nil { refresh() }
+    }
+
     private func refresh() {
         let now = Date.now
         if let fakeEvents {
             events = fakeEvents.filter { $0.end > now }
         } else {
+            let allCalendars = store.calendars(for: .event)
+            calendars = allCalendars
+                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                .map { CalendarInfo(id: $0.calendarIdentifier, title: $0.title, color: Color(nsColor: $0.color)) }
+            let included = allCalendars.filter { !excludedCalendarIDs.contains($0.calendarIdentifier) }
             let endOfDay = Calendar.current.startOfDay(for: now).addingTimeInterval(24 * 3600)
-            let predicate = store.predicateForEvents(withStart: now, end: endOfDay, calendars: nil)
-            events = store.events(matching: predicate)
+            // An empty list would mean "all calendars" to EventKit.
+            let predicate = store.predicateForEvents(withStart: now, end: endOfDay,
+                                                     calendars: included.isEmpty ? [] : included)
+            events = included.isEmpty ? [] : store.events(matching: predicate)
                 .filter { $0.status != .canceled }
                 .sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }
                 .map(Self.makeEvent)
@@ -128,7 +154,7 @@ final class CalendarModel: ObservableObject {
         let candidates = events
             .filter { !$0.isAllDay }
             .flatMap { event in
-                [(event, CalendarAlert.startingSoon, event.start.addingTimeInterval(-Self.alertLeadTime)),
+                [(event, CalendarAlert.startingSoon, event.start.addingTimeInterval(-leadTime)),
                  (event, CalendarAlert.starting, event.start)]
             }
             .filter { event, alert, fireDate in

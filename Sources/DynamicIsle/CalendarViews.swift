@@ -3,8 +3,7 @@ import SwiftUI
 /// The Calendar page of the expanded island: today's next few events.
 struct UpNextCard: View {
     @ObservedObject var model: CalendarModel
-
-    private static let maxEvents = 3
+    var maxEvents = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -29,7 +28,7 @@ struct UpNextCard: View {
                     placeholder("No more events today")
                 } else {
                     VStack(spacing: 2) {
-                        ForEach(model.events.prefix(Self.maxEvents)) { event in
+                        ForEach(model.events.prefix(maxEvents)) { event in
                             EventRow(event: event) { model.join(event) }
                         }
                     }

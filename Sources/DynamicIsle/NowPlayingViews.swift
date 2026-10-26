@@ -4,6 +4,8 @@ import SwiftUI
 
 struct NowPlayingCard: View {
     @ObservedObject var model: NowPlayingModel
+    /// Fixed accent from settings, or nil to use white.
+    var accent: Color?
 
     var body: some View {
         Group {
@@ -28,7 +30,7 @@ struct NowPlayingCard: View {
                             Spacer(minLength: 4)
                             PlaybackControls(model: model)
                         }
-                        ProgressRow(model: model)
+                        ProgressRow(model: model, accent: accent ?? .white.opacity(0.85))
                     }
                 }
                 .padding(12)
@@ -64,6 +66,7 @@ private struct PlaybackControls: View {
 
 private struct ProgressRow: View {
     @ObservedObject var model: NowPlayingModel
+    let accent: Color
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
@@ -75,7 +78,7 @@ private struct ProgressRow: View {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(.white.opacity(0.15))
-                        Capsule().fill(.white.opacity(0.85))
+                        Capsule().fill(accent)
                             .frame(width: proxy.size.width * progress)
                     }
                     .frame(height: 4)
@@ -161,6 +164,7 @@ struct ArtworkView: View {
 /// Artwork on the left and an equalizer on the right, both outside the physical notch.
 struct NowPlayingWings: View {
     @ObservedObject var model: NowPlayingModel
+    let accent: Color
     let wingWidth: CGFloat
     let notchWidth: CGFloat
     let height: CGFloat
@@ -169,7 +173,7 @@ struct NowPlayingWings: View {
         IslandWings(wingWidth: wingWidth, notchWidth: notchWidth, height: height) {
             ArtworkView(image: model.artwork, size: 20, cornerRadius: 5)
         } trailing: {
-            EqualizerBars(isPlaying: model.isPlaying, color: model.accentColor)
+            EqualizerBars(isPlaying: model.isPlaying, color: accent)
                 .frame(width: 18, height: 14)
         }
     }

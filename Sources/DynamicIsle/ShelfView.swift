@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct ShelfView: View {
     @ObservedObject var model: ShelfModel
     let isDropTargeted: Bool
+    let removesAfterDragOut: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -33,7 +34,7 @@ struct ShelfView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(model.items) { item in
-                            ShelfTile(item: item, model: model)
+                            ShelfTile(item: item, model: model, removesAfterDragOut: removesAfterDragOut)
                         }
                     }
                 }
@@ -52,11 +53,14 @@ struct ShelfView: View {
 private struct ShelfTile: View {
     let item: ShelfItem
     @ObservedObject var model: ShelfModel
+    let removesAfterDragOut: Bool
     @StateObject private var hover = HoverState()
 
     var body: some View {
+        let icon = model.icon(for: item)
+
         VStack(spacing: 3) {
-            Image(nsImage: model.icon(for: item))
+            Image(nsImage: icon)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 40, height: 40)
@@ -74,6 +78,15 @@ private struct ShelfTile: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(.white.opacity(hover.isHovered ? 0.1 : 0))
         )
+        // Drag out (vending the real file URL, so names survive), double-click, context menu and hover.
+        .overlay(
+            ShelfDragSource(item: item, icon: icon,
+                            onHover: { hover.isHovered = $0 },
+                            onOpen: { model.open(item) },
+                            onShowInFinder: { model.showInFinder(item) },
+                            onRemove: { model.remove(item) },
+                            onDraggedOut: { if removesAfterDragOut { model.remove(item) } })
+        )
         .overlay(alignment: .topTrailing) {
             if hover.isHovered {
                 Button { model.remove(item) } label: {
@@ -87,27 +100,8 @@ private struct ShelfTile: View {
                 .transition(.scale.combined(with: .opacity))
             }
         }
-        .contentShape(Rectangle())
-        .onHover { hover.isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: hover.isHovered)
-        .onDrag { Self.dragProvider(for: item.url) }
-        .onTapGesture(count: 2) { model.open(item) }
-        .contextMenu {
-            Button("Open") { model.open(item) }
-            Button("Show in Finder") { model.showInFinder(item) }
-            Divider()
-            Button("Remove") { model.remove(item) }
-        }
         .help(item.name)
-    }
-
-    /// Vends only the file URL, so Finder and other apps copy the real file under its own name.
-    /// (`NSItemProvider(contentsOf:)` also offers the raw contents first, and receivers that take
-    /// those write a new file with a generic name.)
-    private static func dragProvider(for url: URL) -> NSItemProvider {
-        let provider = NSItemProvider(object: url as NSURL)
-        provider.suggestedName = url.lastPathComponent
-        return provider
     }
 }
 

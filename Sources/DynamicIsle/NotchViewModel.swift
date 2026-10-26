@@ -43,8 +43,28 @@ final class NotchViewModel: ObservableObject {
     }
     /// Files are being dragged over the island.
     @Published var isDropTargeted = false
+    /// Hidden while a full-screen app is in front (when that setting is on).
+    @Published var isHiddenForFullScreen = false
 
-    let expandedSize = CGSize(width: 660, height: 190)
+    let settings: SettingsStore
+    /// Opens the settings window; set by the app delegate.
+    var openSettings: () -> Void = {}
+
+    init(settings: SettingsStore) {
+        self.settings = settings
+    }
+
+    /// Non-notched screens need a little extra height for their header row.
+    var expandedSize: CGSize {
+        let size = settings.islandSize.expandedSize
+        return hasNotch ? size : CGSize(width: size.width, height: size.height + 8)
+    }
+
+    /// The selected page, falling back to the first enabled one when its widgets were turned off.
+    var visibleTab: ExpandedTab? {
+        let pages = settings.visiblePages
+        return pages.contains(selectedTab) ? selectedTab : pages.first
+    }
     let liveActivityWingWidth: CGFloat = 70
     private let peekGrowth = CGSize(width: 18, height: 4)
     private let prominentGrowth = CGSize(width: 24, height: 8)

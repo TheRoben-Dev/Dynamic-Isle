@@ -3,11 +3,12 @@ import SwiftUI
 /// The Timer page of the expanded island: countdown and controls on the left, quick starts on the right.
 struct TimerPanel: View {
     @ObservedObject var model: TimerModel
+    var quickStartWidth: CGFloat = 250
 
     var body: some View {
         HStack(spacing: 10) {
             countdown
-            quickStart.frame(width: 250)
+            quickStart.frame(width: quickStartWidth)
         }
     }
 

@@ -19,8 +19,8 @@ enum DynamicIsleApp {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let model = NotchViewModel()
     private let widgets = IslandModels()
+    private lazy var model = NotchViewModel(settings: widgets.settings)
     private var cancellables: Set<AnyCancellable> = []
     private var windowController: NotchWindowController?
     private var statusItem: NSStatusItem?
@@ -31,8 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.show()
         windowController = controller
 
-        let (nowPlaying, battery, calendar, timer, activities) =
-            (widgets.nowPlaying, widgets.battery, widgets.calendar, widgets.timer, widgets.activities)
+        let (settings, nowPlaying, battery, calendar, timer, activities) =
+            (widgets.settings, widgets.nowPlaying, widgets.battery, widgets.calendar, widgets.timer, widgets.activities)
 
         // Wings show for Now Playing, a timer, and any transient activity.
         nowPlaying.$isLiveActivityActive
@@ -47,16 +47,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.isActivityProminent = activity?.isProminent ?? false
             }
             .store(in: &cancellables)
-        Task { await nowPlaying.start() }
+        applySettings()
 
-        battery.onAlert = { [battery, activities] alert in
+        battery.onAlert = { [battery, activities, settings] alert in
+            guard settings.shows(alert) else { return }
             activities.post(.battery(alert, level: battery.level))
         }
-        calendar.onAlert = { [activities] event, alert in
+        calendar.onAlert = { [activities, settings] event, alert in
+            guard settings.calendarEnabled else { return }
             activities.post(.calendar(event, alert))
         }
-        timer.onFinish = { [activities] in
-            NSSound(named: "Glass")?.play()
+        timer.onFinish = { [activities, settings] in
+            settings.playTimerSound()
             activities.post(.timerFinished())
         }
         timer.resume()
@@ -71,6 +73,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if debugTimerSeconds > 0 {
             timer.start(seconds: debugTimerSeconds)
         }
+    }
+
+    /// Pushes settings into the widget models now and whenever they change.
+    private func applySettings() {
+        let (settings, nowPlaying, calendar, timer) = (widgets.settings, widgets.nowPlaying, widgets.calendar, widgets.timer)
+
+        settings.$nowPlayingEnabled
+            .sink { nowPlaying.setEnabled($0) }
+            .store(in: &cancellables)
+        settings.$nowPlayingShowsWings
+            .sink { nowPlaying.showsWings = $0 }
+            .store(in: &cancellables)
+        settings.$nowPlayingHideDelay
+            .sink { nowPlaying.pauseLinger = $0 }
+            .store(in: &cancellables)
+        settings.$excludedCalendarIDs
+            .sink { calendar.excludedCalendarIDs = $0 }
+            .store(in: &cancellables)
+        settings.$calendarLeadMinutes
+            .sink { calendar.leadTime = TimeInterval($0 * 60) }
+            .store(in: &cancellables)
+        settings.$timerDefaultMinutes
+            .sink { minutes in if !timer.isActive { timer.customMinutes = minutes } }
+            .store(in: &cancellables)
+        settings.$timersEnabled
+            .sink { enabled in if !enabled { timer.cancel() } }
+            .store(in: &cancellables)
+        // Any setting may change what the island shows, so redraw it.
+        settings.objectWillChange
+            .sink { [model] in model.objectWillChange.send() }
+            .store(in: &cancellables)
     }
 
     /// Debugging aid for screenshots: `open DynamicIsle.app --args -debugBatteryAlert pluggedIn`

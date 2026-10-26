@@ -2,30 +2,27 @@ import SwiftUI
 
 struct NotchView: View {
     @ObservedObject var model: NotchViewModel
+    @ObservedObject var settings: SettingsStore
     let widgets: IslandModels
-
-    // Opening overshoots slightly for a lively feel; closing is quicker and settles without bounce.
-    private static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.72)
-    private static let closeAnimation = Animation.spring(response: 0.3, dampingFraction: 0.95)
-    static let peekAnimation = Animation.spring(response: 0.25, dampingFraction: 0.6)
 
     private var topRadius: CGFloat {
         model.isExpanded ? 14 : 6
     }
 
     private var bottomRadius: CGFloat {
-        if model.isExpanded { return 30 }
+        if model.isExpanded { return settings.cornerRadius }
         return model.hasNotch ? 10 : model.currentSize.height / 2
     }
 
     var body: some View {
         let size = model.currentSize
         let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
+        let animations = settings.animationStyle
 
         ZStack(alignment: .top) {
             if model.isExpanded {
-                ExpandedContent(model: model, widgets: widgets)
-                    .padding(.top, model.hasNotch ? model.collapsedSize.height + 4 : 14)
+                ExpandedContent(model: model, settings: settings, widgets: widgets)
+                    .padding(.top, model.hasNotch ? 0 : 10)
                     .padding(.horizontal, topRadius)
                     // Laid out at the final size so text never reflows while the island grows.
                     .frame(width: model.expandedSize.width + topRadius * 2,
@@ -35,21 +32,23 @@ struct NotchView: View {
                         removal: .opacity.animation(.easeOut(duration: 0.1))
                     ))
             } else if model.showsLiveActivity {
-                CollapsedWings(model: model, widgets: widgets, activities: widgets.activities,
+                CollapsedWings(model: model, settings: settings, activities: widgets.activities,
                                timer: widgets.timer, nowPlaying: widgets.nowPlaying)
                     .padding(.horizontal, topRadius)
-                    .transition(.blurFade.animation(Self.peekAnimation))
+                    .transition(.blurFade.animation(animations.peek))
             }
         }
         // The ears sit outside the body, so the shape is wider than the island itself.
         .frame(width: size.width + topRadius * 2, height: size.height, alignment: .top)
         .background(shape.fill(.black))
         .clipShape(shape)
-        .shadow(color: .black.opacity(model.isExpanded ? 0.45 : 0), radius: 14, y: 6)
+        .overlay(outline(shape))
         .dropDestination(for: URL.self) { urls, _ in
+            guard settings.shelfEnabled else { return false }
             widgets.shelf.add(urls)
             return true
         } isTargeted: { targeted in
+            guard settings.shelfEnabled else { return }
             model.isDropTargeted = targeted
             // Open right away on the shelf's page so there's something to drop onto.
             if targeted {
@@ -60,12 +59,29 @@ struct NotchView: View {
                 }
             }
         }
+        .opacity(model.isHiddenForFullScreen ? 0 : 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(model.isExpanded ? Self.openAnimation : Self.closeAnimation, value: model.isExpanded)
-        .animation(Self.peekAnimation, value: model.isPeeking)
-        .animation(Self.peekAnimation, value: model.showsLiveActivity)
-        .animation(Self.peekAnimation, value: model.activityWingWidth)
-        .animation(Self.peekAnimation, value: model.isActivityProminent)
+        .animation(model.isExpanded ? animations.open : animations.close, value: model.isExpanded)
+        .animation(animations.peek, value: model.isPeeking)
+        .animation(animations.peek, value: model.showsLiveActivity)
+        .animation(animations.peek, value: model.activityWingWidth)
+        .animation(animations.peek, value: model.isActivityProminent)
+        .animation(animations.open, value: settings.islandSize)
+        .animation(.easeOut(duration: 0.2), value: model.isHiddenForFullScreen)
+    }
+
+    @ViewBuilder
+    private func outline(_ shape: NotchShape) -> some View {
+        switch settings.outline {
+        case .none:
+            EmptyView()
+        case .border:
+            shape.stroke(.white.opacity(0.18), lineWidth: 1)
+        case .glow:
+            let accent = settings.accent(artwork: widgets.nowPlaying.accentColor)
+            shape.stroke(accent.opacity(0.5), lineWidth: 1)
+                .shadow(color: accent.opacity(model.isExpanded ? 0.6 : 0.35), radius: model.isExpanded ? 10 : 5)
+        }
     }
 }
 
@@ -75,7 +91,7 @@ struct NotchView: View {
 /// 3. Now Playing.
 private struct CollapsedWings: View {
     @ObservedObject var model: NotchViewModel
-    let widgets: IslandModels
+    @ObservedObject var settings: SettingsStore
     @ObservedObject var activities: ActivityCenter
     @ObservedObject var timer: TimerModel
     @ObservedObject var nowPlaying: NowPlayingModel
@@ -94,7 +110,7 @@ private struct CollapsedWings: View {
                 .foregroundStyle(.white)
                 .id(activity.id)
                 .transition(.blurFade)
-            } else if timer.isActive {
+            } else if timer.isActive && settings.timersEnabled {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     if !nowPlaying.isLiveActivityActive || timer.remaining(at: context.date) < 60 {
                         TimerWings(model: timer, wingWidth: model.liveActivityWingWidth,
@@ -104,16 +120,17 @@ private struct CollapsedWings: View {
                     }
                 }
                 .transition(.blurFade)
-            } else {
+            } else if nowPlaying.isLiveActivityActive {
                 nowPlayingWings.transition(.blurFade)
             }
         }
-        .animation(NotchView.peekAnimation, value: activities.current?.id)
-        .animation(NotchView.peekAnimation, value: timer.isActive)
+        .animation(settings.animationStyle.peek, value: activities.current?.id)
+        .animation(settings.animationStyle.peek, value: timer.isActive)
     }
 
     private var nowPlayingWings: some View {
-        NowPlayingWings(model: nowPlaying, wingWidth: model.liveActivityWingWidth,
+        NowPlayingWings(model: nowPlaying, accent: settings.accent(artwork: nowPlaying.accentColor),
+                        wingWidth: model.liveActivityWingWidth,
                         notchWidth: model.collapsedSize.width, height: model.collapsedSize.height)
     }
 }
@@ -138,34 +155,35 @@ private extension AnyTransition {
 
 private struct ExpandedContent: View {
     @ObservedObject var model: NotchViewModel
+    @ObservedObject var settings: SettingsStore
     let widgets: IslandModels
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                TabSwitcher(selection: $model.selectedTab, timer: widgets.timer)
-                Spacer()
-                BatteryIndicator(model: widgets.battery)
-                    .padding(.trailing, 6)
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(context.date, format: .dateTime.hour().minute())
-                        .monospacedDigit()
-                }
-                .font(.system(size: 13, weight: .medium))
-            }
-
+        VStack(alignment: .leading, spacing: model.hasNotch ? 6 : 10) {
+            header
             Group {
-                switch model.selectedTab {
+                switch model.visibleTab {
                 case .home:
                     HStack(spacing: 10) {
-                        NowPlayingCard(model: widgets.nowPlaying)
-                        ShelfView(model: widgets.shelf, isDropTargeted: model.isDropTargeted)
-                            .frame(width: 250)
+                        if settings.nowPlayingEnabled {
+                            NowPlayingCard(model: widgets.nowPlaying,
+                                           accent: settings.accentMode == .fixed ? settings.fixedAccent : nil)
+                        }
+                        if settings.shelfEnabled {
+                            ShelfView(model: widgets.shelf, isDropTargeted: model.isDropTargeted,
+                                      removesAfterDragOut: settings.shelfRemovesAfterDragOut)
+                                .frame(maxWidth: settings.nowPlayingEnabled ? settings.islandSize.shelfWidth : .infinity)
+                        }
                     }
                 case .calendar:
-                    UpNextCard(model: widgets.calendar)
+                    UpNextCard(model: widgets.calendar, maxEvents: settings.islandSize.maxCalendarEvents)
                 case .timer:
-                    TimerPanel(model: widgets.timer)
+                    TimerPanel(model: widgets.timer, quickStartWidth: settings.islandSize.shelfWidth)
+                case nil:
+                    Label("All widgets are turned off in Settings", systemImage: "square.dashed")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -174,29 +192,76 @@ private struct ExpandedContent: View {
         .padding(.horizontal, 22)
         .padding(.bottom, 16)
     }
+
+    /// On notched screens the header sits in the band beside the camera housing: page buttons and settings
+    /// on the left, battery and clock on the right. Elsewhere it's an ordinary row at the top.
+    private var header: some View {
+        let pages = settings.visiblePages
+        let notchClearance: CGFloat = 8
+
+        return HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                // Page buttons only make sense with more than one page.
+                if pages.count > 1 {
+                    TabSwitcher(pages: pages, selection: $model.selectedTab, visible: model.visibleTab,
+                                timer: widgets.timer)
+                }
+                Button(action: model.openSettings) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 26, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Settings…")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if model.hasNotch {
+                Color.clear.frame(width: model.collapsedSize.width + notchClearance * 2)
+            }
+
+            HStack(spacing: 10) {
+                if settings.batteryEnabled {
+                    BatteryIndicator(model: widgets.battery)
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(context.date, format: .dateTime.hour().minute())
+                        .monospacedDigit()
+                }
+                .font(.system(size: 13, weight: .medium))
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .frame(height: model.hasNotch ? model.collapsedSize.height : 24)
+    }
 }
 
 private struct TabSwitcher: View {
+    let pages: [ExpandedTab]
     @Binding var selection: ExpandedTab
+    let visible: ExpandedTab?
     @ObservedObject var timer: TimerModel
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(ExpandedTab.allCases, id: \.self) { tab in
+            ForEach(pages, id: \.self) { tab in
+                let isSelected = visible == tab
                 Button { selection = tab } label: {
                     Image(systemName: tab.systemImage)
                         .font(.system(size: 12, weight: .semibold))
                         // A running timer tints its tab so it's findable from other pages.
                         .foregroundStyle(tab == .timer && timer.isActive ? .orange
-                                         : .white.opacity(selection == tab ? 1 : 0.5))
-                        .frame(width: 30, height: 22)
-                        .background(Capsule().fill(.white.opacity(selection == tab ? 0.16 : 0)))
+                                         : .white.opacity(isSelected ? 1 : 0.5))
+                        .frame(width: 30, height: 24)
+                        .background(Capsule().fill(.white.opacity(isSelected ? 0.16 : 0)))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help(tab.title)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: selection)
+        .animation(.easeOut(duration: 0.15), value: visible)
     }
 }
